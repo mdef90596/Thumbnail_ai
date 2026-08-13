@@ -15,5 +15,8 @@ connectDB();
 app.get('/', (_req, res) => res.send('YouTube Thumbnail Gallery API is running'));
 app.use('/api/channel', channelRoutes);
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server listening on http://localhost:${PORT}`));
+const PORT = 5001;
+
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
