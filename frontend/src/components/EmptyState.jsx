@@ -1,4 +1,4 @@
-export default function EmptyState() {
+export default function EmptyState({ title, children }) {
   return (
     <div className="empty-state">
       <div className="empty-state__reel" aria-hidden="true">
@@ -6,7 +6,8 @@ export default function EmptyState() {
         <span />
         <span />
       </div>
-      <p>No reel loaded yet. Paste a channel URL above to pull every thumbnail it's ever posted.</p>
+      {title && <h3>{title}</h3>}
+      <p>{children}</p>
     </div>
   );
 }

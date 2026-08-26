@@ -9,6 +9,12 @@ function apiKey() {
   return key;
 }
 
+function chunk(items, size) {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
 // A channel URL can look like a lot of things. Figure out what we were handed.
 function parseInput(raw) {
   const trimmed = raw.trim();
@@ -73,10 +79,39 @@ async function getChannelDetails(channelId) {
 
   return {
     title: item.snippet.title,
+    handle: item.snippet.customUrl || '',
+    description: item.snippet.description || '',
     thumbnail: item.snippet.thumbnails?.high?.url || item.snippet.thumbnails?.default?.url,
     videoCount: Number(item.statistics?.videoCount || 0),
+    subscriberCount: Number(item.statistics?.subscriberCount || 0),
+    totalViews: Number(item.statistics?.viewCount || 0),
     uploadsPlaylistId: item.contentDetails.relatedPlaylists.uploads,
   };
+}
+
+// playlistItems gives us titles and thumbnails but no numbers. The videos endpoint
+// has the stats, and takes 50 ids at a time - so one extra call per page of videos.
+async function getVideoStats(videoIds) {
+  const key = apiKey();
+  const stats = new Map();
+
+  for (const batch of chunk(videoIds, 50)) {
+    const { data } = await axios.get(`${YOUTUBE_API_BASE}/videos`, {
+      params: { part: 'statistics,contentDetails,snippet', id: batch.join(','), key },
+    });
+
+    for (const item of data.items || []) {
+      stats.set(item.id, {
+        viewCount: Number(item.statistics?.viewCount || 0),
+        likeCount: Number(item.statistics?.likeCount || 0),
+        commentCount: Number(item.statistics?.commentCount || 0),
+        duration: item.contentDetails?.duration || '',
+        tags: (item.snippet?.tags || []).slice(0, 12),
+      });
+    }
+  }
+
+  return stats;
 }
 
 async function getAllVideos(uploadsPlaylistId) {
@@ -104,6 +139,7 @@ async function getAllVideos(uploadsPlaylistId) {
         title: snippet.title,
         publishedAt: snippet.publishedAt,
         thumbnail:
+          snippet.thumbnails?.maxres?.url ||
           snippet.thumbnails?.high?.url ||
           snippet.thumbnails?.medium?.url ||
           snippet.thumbnails?.default?.url,
@@ -113,7 +149,19 @@ async function getAllVideos(uploadsPlaylistId) {
     pageToken = data.nextPageToken;
   } while (pageToken && videos.length < MAX_VIDEOS);
 
-  return videos.slice(0, MAX_VIDEOS);
+  const capped = videos.slice(0, MAX_VIDEOS);
+  const stats = await getVideoStats(capped.map((v) => v.videoId));
+
+  return capped.map((video) => ({
+    ...video,
+    ...(stats.get(video.videoId) || {
+      viewCount: 0,
+      likeCount: 0,
+      commentCount: 0,
+      duration: '',
+      tags: [],
+    }),
+  }));
 }
 
 module.exports = { resolveChannelId, getChannelDetails, getAllVideos, MAX_VIDEOS };

@@ -3,6 +3,7 @@ const Channel = require('../models/Channel');
 const { resolveChannelId, getChannelDetails, getAllVideos } = require('../services/youtubeService');
 
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const SCHEMA_VERSION = 2;
 
 function dbConnected() {
   return mongoose.connection.readyState === 1;
@@ -19,7 +20,8 @@ async function fetchChannelThumbnails(req, res) {
 
     if (dbConnected()) {
       const cached = await Channel.findOne({ channelId });
-      if (cached && Date.now() - cached.fetchedAt.getTime() < CACHE_TTL_MS) {
+      const fresh = cached && Date.now() - cached.fetchedAt.getTime() < CACHE_TTL_MS;
+      if (fresh && cached.schemaVersion === SCHEMA_VERSION) {
         return res.json({ ...cached.toObject(), cached: true });
       }
     }
@@ -30,9 +32,15 @@ async function fetchChannelThumbnails(req, res) {
     const result = {
       channelId,
       channelTitle: details.title,
+      channelHandle: details.handle,
       channelThumbnail: details.thumbnail,
+      channelDescription: details.description,
+      subscriberCount: details.subscriberCount,
+      totalViews: details.totalViews,
+      videoCount: details.videoCount,
       inputUrl: url,
       videos,
+      schemaVersion: SCHEMA_VERSION,
       fetchedAt: new Date(),
     };
 
@@ -50,7 +58,7 @@ async function fetchChannelThumbnails(req, res) {
 async function getHistory(_req, res) {
   if (!dbConnected()) return res.json([]);
 
-  const channels = await Channel.find({}, 'channelId channelTitle channelThumbnail fetchedAt')
+  const channels = await Channel.find({}, 'channelId channelTitle channelThumbnail inputUrl fetchedAt')
     .sort({ fetchedAt: -1 })
     .limit(10);
 
